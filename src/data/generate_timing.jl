@@ -5,7 +5,8 @@
 ###         - 2) Helpers
 ###
 ### Two numbers per scheme, both in ms:
-###     - sweep:    one parameterization! call per grid column, i.e. the pure cost of the scheme.
+###     - sweep:    the global parameterization! hook + one column call per grid column, i.e. the pure cost of the scheme.
+###                 (the global hook is a no-op except for BatchedLW, which runs its network there)
 ###     - step:     one full SpeedyWeather timestep with the scheme plugged in
 ###
 ### Reproducibility:
@@ -106,6 +107,9 @@ end
     # Shortcut variables
     vars, model = sim.variables, sim.model
     scheme = model.longwave_radiation
+
+    # Global hook (BatchedLW: one forward pass for all columns), as SpeedyWeather calls it before the columns
+    SpeedyWeather.parameterization!(vars, scheme, model)
 
     # Call the parameterization for the whole global grid
     for ij in 1:npoints

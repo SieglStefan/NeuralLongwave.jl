@@ -60,6 +60,9 @@ function stage_rollout(c, job)
         @info "Rolling out the baseline :$(c.baseline)!"
     end
 
+    # Neural emulators run batched (one forward pass per step, same outputs up to Float32 round-off)
+    scheme isa NeuralLW && (scheme = BatchedLW(scheme, spectral_grid))
+
 
 
     ### Prepare the two legs

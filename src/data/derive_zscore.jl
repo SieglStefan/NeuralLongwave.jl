@@ -33,8 +33,8 @@ function derive_zscore(;
     # Raw field stats for every sampled field, plus one fitted group per affine output form
     zscore = (;
 
-        # All physical fields (input and output)
-        fields = map(field_stats, column_io.fields),
+        # All physical fields (input and output), plus the net fluxes relative to the surface emission (RelFluxOutput)
+        fields = map(field_stats, merge(column_io.fields, (; F_rel = relative_flux(column_io.fields)))),
 
         # All different output forms, fitted per column
         (g => (; map(coeff_stats, f.coeffs)..., center = f.center) for (g, f) in pairs(coeffs))...,
@@ -151,6 +151,9 @@ end
 
 
 ### 3) Statistics Helpers
+
+# Net fluxes as a fraction of the surface upward flux, F_rel = F / slwu, shape (npoints, nlayers+1, nstates)
+relative_flux(fields) = fields.F ./ reshape(fields.slwu, size(fields.slwu, 1), 1, size(fields.slwu, 2))
 
 # Stats of a column_io field,  shape (npoints, nlayers, nstates) or (npoints, nstates)
 field_stats(x) = ndims(x) == 3 ? mean_std_layers(x) : mean_std(x)

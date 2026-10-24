@@ -187,11 +187,14 @@ function (m::VerticalRNN)(X::AbstractMatrix, ps, st)
 
     
     # Extract and return net fluxes out of upward and downward beam
-    net_fluxes = reduce(vcat, [first(m.head_flux(
-        vcat(readout(m.cell_up, carry_up[k]), readout(m.cell_down, carry_down[k]), s),
-        ps.head_flux, 
-        st.head_flux
-    )) for k in 1:(n + 1)])
+    #   - ONE head call for all n+1 interfaces: their head inputs side by side, columns of interface k are
+    #     (k-1)*n_col+1 : k*n_col (9 separate calls cost ~11% of the network time, measured 10-18)
+    head_input = reduce(hcat, [vcat(readout(m.cell_up, carry_up[k]), readout(m.cell_down, carry_down[k]), s)
+                               for k in 1:(n + 1)])
+    fluxes_row, _ = m.head_flux(head_input, ps.head_flux, st.head_flux)
+
+    # Row (1, n_col*(n+1)) -> (n+1, n_col): interface k back into row k
+    net_fluxes = permutedims(reshape(fluxes_row, size(X, 2), n + 1))
 
     return net_fluxes, st
 end

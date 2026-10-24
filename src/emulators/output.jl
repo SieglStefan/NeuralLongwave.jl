@@ -26,24 +26,33 @@ struct DirectOutput end
 struct LinearOutput end
 struct PlanckOutput end
 struct FluxOutput end
+struct RelFluxOutput end           # net fluxes as a fraction of the surface emission: F_k = slwu * Y_k
 
 # Utility functions for ouput forms
 output_group(::DirectOutput) = :fields
 output_group(::LinearOutput) = :linear
 output_group(::PlanckOutput) = :planck
 output_group(::FluxOutput)   = :fields
+output_group(::RelFluxOutput) = :fields
 
 # Utility functions for output keys
 output_keys(::DirectOutput) = (:dT, :olw, :slwd)
 output_keys(::LinearOutput) = (:t1, :t2, :o1, :o2, :o3, :s1, :s2, :s3)
 output_keys(::PlanckOutput) = (:t1, :t2, :o1, :o2, :o3, :s1, :s2, :s3)
 output_keys(::FluxOutput)   = (:F, )
+output_keys(::RelFluxOutput) = (:F_rel, )
 
 # Predictor function for output forms
 pred(::DirectOutput, x) = nothing
 pred(::LinearOutput, x) = x
 pred(::PlanckOutput, x) = x.^4
 pred(::FluxOutput,   x) = nothing
+pred(::RelFluxOutput, x) = nothing
+
+# Whether the output stats are pooled over the levels for weight-shared architectures (BiRNN)
+#   - RelFluxOutput keeps one mean/std per interface (pooled F/slwu was measured worse, 10-19)
+pool_outputs(::Any)           = true
+pool_outputs(::RelFluxOutput) = false
 
 
 
@@ -117,6 +126,24 @@ end
 end
 
 
+@inline function decode!(of::RelFluxOutput, dT, Y::AbstractVector, col, consts)
+
+    # Extract number of vertical layers
+    n = length(col.T_prof)
+
+    # Accumulate temperature tendencies (net flux F_k = slwu * Y_k)
+    for k in 1:n
+        dT[k] += consts.flux_to_dT[k] / col.ps * (Y[k+1] - Y[k]) * col.slwu
+    end
+
+    # Accumulate and return fluxes
+    olw  = Y[1] * col.slwu
+    slwd = col.slwu - Y[n+1] * col.slwu
+
+    return olw, slwd
+end
+
+
 
 
 
@@ -173,6 +200,15 @@ end
     slwd = col.slwu .- Y[n+1, :]
 
     return (; dT, olw, slwd)
+end
+
+
+@inline function decode(of::RelFluxOutput, Y::AbstractMatrix, col, consts)
+
+    # Net fluxes in W/m^2 (F_k = slwu * Y_k), from here identical to FluxOutput
+    F = Y .* reshape(col.slwu, 1, :)
+
+    return decode(FluxOutput(), F, col, consts)
 end
 
 

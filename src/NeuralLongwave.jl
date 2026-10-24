@@ -113,6 +113,7 @@ export
                 LinearOutput,
                 PlanckOutput,
                 FluxOutput,
+                RelFluxOutput,
                         #output_group,
                         #output_keys,
                         #pred,
@@ -126,6 +127,8 @@ export
                 ConstLW,
         # emulator_neural.jl
                 NeuralLW,
+        # emulator_batched.jl
+                BatchedLW,
         # utils_scheme.jl
                 build_scheme,
                 info_scheme,
@@ -260,10 +263,12 @@ export
                         #profile_style,
                         #zonal_style,
                         #drift_style,
-                        #weather_cost_style,
+                        #skill_style,
+                        #forest_style,
                         #probe_label,
                         #metric_label,
                         #axis_label,
+                        #column_label,
                         #look_of,
                         #unit_names,
                         #n_legend_entries,
@@ -329,13 +334,19 @@ export
                         #crop,
                 climate_drift,
                 climate_zonal,
+                climate_lonlat,
                         #t_quantile,
                 climate_stats,
+                        #rmsb,
+                climate_rmsb,
+                climate_table,
                 plot_climate_drift,
                 plot_climate_zonal,
-                plot_climate_bias,
+                plot_climate_lonlat,
         # rollout_skill.jl
-                plot_weather_cost_plane,
+                        #error_bar,
+                plot_skill_plane,
+                plot_forest,
         # timing.jl
                 timing_table,
                 print_timing
@@ -358,6 +369,7 @@ include("emulators/output.jl")
 include("emulators/emulator_zero.jl")
 include("emulators/emulator_const.jl")
 include("emulators/emulator_neural.jl")
+include("emulators/emulator_batched.jl")
 include("emulators/utils_scheme.jl")
 
 

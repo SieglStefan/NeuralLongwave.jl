@@ -25,8 +25,10 @@ function compute_gradients(tc::TrainConfigOffline, emulator, batch)
     nn, st, zs, of = offline_parts(emulator)
 
     # Differentiate the batch loss w.r.t. the emulator parameters
+    #   - runtime activity: the LSTM mixes constant memory (zero start state of the downward beam) with active memory,
+    #     the static activity analysis then silently returns ZERO cell gradients (tests/test_birnn_gradient.jl, 10-06)
     Enzyme.autodiff(
-        Enzyme.Reverse, loss_offline, Enzyme.Active,
+        Enzyme.set_runtime_activity(Enzyme.Reverse), loss_offline, Enzyme.Active,
         Duplicated(emulator.ps, bps),
         Const(nn), Const(st), Const(zs), Const(of),
         Const(batch), Const(batch_config(tc.loss_config, batch)),

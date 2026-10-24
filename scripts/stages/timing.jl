@@ -34,8 +34,11 @@ function stage_timing(configs, job)
         NeuralLongwave.load(; dir = emulator_dir(job.group, job.series, cu.unit), file = "emulator.jld2") :
         build_scheme(cu.baseline, spectral_grid; cu...)
 
+    # Neural emulators are timed batched (one forward pass per step), all other schemes as they are
+    batched(scheme) = scheme isa NeuralLW ? BatchedLW(scheme, spectral_grid) : scheme
+
     # Timed schemes (unit name => scheme), the first one is the reference
-    schemes = (; (Symbol(cu.unit) => timed_scheme(cu) for cu in configs)...)
+    schemes = (; (Symbol(cu.unit) => batched(timed_scheme(cu)) for cu in configs)...)
     @info "Timing $(length(schemes)) units, reference :$(first(keys(schemes)))"
 
 

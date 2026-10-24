@@ -125,10 +125,16 @@ function loss_offline(ps, nn, st, zs, output_form, batch, lc)
 end
 
 # Residuals of an offline batch, from the decoded emulator outputs
-function residuals_offline(ps, nn, st, zs, output_form, batch)
+#   - chunk_size: network forward pass in chunks of columns (bounded memory for large sets, e.g. validation),
+#     nothing = one pass (the training path differentiated by Enzyme)
+function residuals_offline(ps, nn, st, zs, output_form, batch; chunk_size = nothing)
 
-    # Compute emulator output
-    Y = apply_offline(ps, nn, st, batch.X)
+    # Compute emulator output (columns are independent, so chunks give the same output)
+    if isnothing(chunk_size)
+        Y = apply_offline(ps, nn, st, batch.X)
+    else
+        Y = reduce(hcat, [apply_offline(ps, nn, st, batch.X[:, idx]) for idx in Iterators.partition(axes(batch.X, 2), chunk_size)])
+    end
     Y = inv_zscore(Y, zs.output_mean, zs.output_std)
     out = decode(output_form, Y, batch.col, batch.consts)
 

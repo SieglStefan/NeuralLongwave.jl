@@ -44,21 +44,27 @@ end
 
     restart_scheme::String              # scheme of the restart state data
     restart_unit::String                # name of the restart state data
-    restarts::AbstractVector{Tuple{Int,Int}}    # (run, season) restart states the start states are drawn from
+    restarts::AbstractVector{Tuple{Int,Int}}        # (run, season) restart states of the reference trajectories
+    val_restarts::AbstractVector{Tuple{Int,Int}}    # (run, season) restart states of the validation states
 
-    eta0::Float32                       # initial learning rate
-    eta_decay::Float32                  # learning rate decay after each start state
+    eta0::Float32                       # learning rate after the warm-up
+    eta_decay::Float32                  # learning rate decay after each block
     clip_norm::Float32                  # clip norm for gradients
     weight_decay::Float32               # weight decay for parameters
     loss_config::LossConfig             # weighting and normalization of the loss
 
     t_spinup::Period                    # spinup time before training
 
-    n_starts::Int                       # nr. of start states drawn from restarts (each followed by n_updates updates)
-    n_updates::Int                      # nr. of emulator updates per start state
-    n_accum::Int                        # nr. of trajectory gradients accumulated per update
-    n_seg_0::Int                        # nr. of steps of initial differentiation segment
-    n_seg_inc::Int                      # increase of differentiation segment
+    n_starts::Int                       # nr. of reference trajectories, run in parallel (odd ones driven by the emulator)
+    n_updates::Int                      # nr. of emulator updates in total
+    n_accum::Int                        # nr. of segments per reference trajectory and update
+    n_block::Int                        # nr. of updates per block (curriculum step, learning rate decay, validation)
+    n_warmup::Int                       # nr. of updates of the linear learning rate warm-up
+    ema_decay::Float32                  # decay of the exponential moving average of the parameters
+    n_seg_0::Int                        # nr. of steps of the first differentiation segment
+    n_seg_inc::Int                      # increase of the differentiation segment per block
+    n_seg_max::Int                      # maximal differentiation segment
+    n_seg_val::Int                      # differentiation segment of the validation (fixed over the run)
     n_gap::Int                          # nr. of timesteps between differentiation segments (for decorrelation of gradients)
 
     fac_pert_T::Float32                 # additive perturbation factor for temperature

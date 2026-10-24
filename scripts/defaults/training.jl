@@ -44,7 +44,7 @@ train_base() = (;
 
     # Learning parameters
     eta0            = 1f-3,                     # initial learning rate
-    eta_decay       = 0.9f0,                    # learning rate decay factor
+    eta_decay       = 0.9f0,                    # learning rate decay factor (offline: per epoch, online: per block)
     clip_norm       = 1f0,                      # gradient clipping norm
     weight_decay    = 0f0,                      # weight decay factor
 )
@@ -164,15 +164,21 @@ train_online() = (;
 
     # Restart states (data/restart_states/<restart_scheme>/<restart_unit>/)
     restart_unit    = "default",                # unit of the restart state data
-    restarts        = TRAIN_RESTARTS,           # (run, season) restart states the start states are drawn from
+    restarts        = TRAIN_RESTARTS,           # (run, season) restart states the reference trajectories start from
+    val_restarts    = VAL_RESTARTS,             # (run, season) restart states of the fixed validation states
 
 
     # Training loop
-    n_starts        = 5,                        # nr. of start states, spread evenly over restarts
-    n_updates       = 25,                       # nr. of emulator updates per start state
-    n_accum         = 4,                        # nr. of trajectory gradients accumulated per update
-    n_seg_0         = 10,                       # nr. of steps of the initial differentiation segment
-    n_seg_inc       = 0,                        # increase of the differentiation segment per start state
+    n_starts        = 10,                       # nr. of reference trajectories, run in parallel (odd ones driven by the emulator)
+    n_updates       = 100,                      # nr. of emulator updates in total
+    n_accum         = 2,                        # nr. of segments per reference trajectory and update
+    n_block         = 10,                       # nr. of updates per block (curriculum step, learning rate decay, validation)
+    n_warmup        = 10,                       # nr. of updates of the linear learning rate warm-up
+    ema_decay       = 0.9f0,                    # decay of the parameter average (the returned emulator)
+    n_seg_0         = 10,                       # nr. of steps of the first differentiation segment
+    n_seg_inc       = 5,                        # increase of the segment per block
+    n_seg_max       = 30,                       # maximal segment length
+    n_seg_val       = 30,                       # segment length of the validation (fixed over the run)
     n_gap           = 50,                       # nr. of timesteps between differentiation segments
 
 

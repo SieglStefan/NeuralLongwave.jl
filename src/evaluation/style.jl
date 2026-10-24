@@ -124,15 +124,14 @@ profile_style() = merge(base_style(), (;
 ))
 
 
-# Weather-cost plane: plot_weather_cost_plane (weather RMSE against runtime)
-weather_cost_style() = merge(base_style(), (;
+# Skill planes: plot_skill_plane (e.g. weather RMSE against runtime or against climate RMSB)
+skill_style() = merge(base_style(), (;
     width       = 0.8,
     ncols       = 1,
     fontsize    = 16,
     markersize  = 15,
-    errorbars   = true,         # ± SE (RMSE) and 25 - 75 % quantile (runtime)
-    zero_rmse   = true,         # create dashed line at zero rmse
-    y_log       = false,        # runtime axis logarithmic (true: 0.5 and 2 equally far from 1)
+    errorbars   = true,         # error bars of both columns (<col>_lo/_hi or <col>_se)
+    y_log       = false,        # y-axis logarithmic (e.g. runtime: 0.5 and 2 equally far from 1)
     trace_color = :black,       # line through a group (nothing = the group's color)
     trace_width = 1.5,
     trace_alpha = 0.5,
@@ -147,12 +146,12 @@ drift_style() = merge(base_style(), (;
     aspect     = 0.6,
     band       = true,          # trajectory spread
     band_alpha = 0.15,
-    band_kind  = :minmax,       # range of the trajectories (few trajectories)
+    band_kind  = :se,       # range of the trajectories (few trajectories)
 ))
 
 
-# Climate: plot_climate_bias
-bias_style() = merge(base_style(), (;
+# Forest plots: plot_forest (e.g. climate bias and RMSB with their intervals)
+forest_style() = merge(base_style(), (;
     ncols      = 2,
     legend     = :none,         # units are on the y-axis
     markersize = 10,
@@ -198,11 +197,20 @@ zonal_style() = merge(heatmap_style(), (;
 #   - if not listet, no changes to variable name (e.g: T -> "T")
 probe_label(probe) = string(get((; olw = "OLW", slwd = "SLWD", sst = "SST", imb_TOA = "TOA imbalance"), probe, probe))
 
-metric_label(metric) = string(get((; mean = "global mean", rmse = "RMSE", bias = "bias",
+metric_label(metric) = string(get((; mean = "global mean", rmse = "RMSE", bias = "bias", rmsb = "RMSB",
+                                     rmsbcorr = "RMSB (noise-corrected)",
                                      maxdiff = "max |Δ|"), metric, metric))
 
 # Axis label of one metric of one probe, e.g. "RMSE OLW [W/m²]"
 axis_label(metric, probe) = "$(metric_label(metric)) $(probe_label(probe)) [$(PROBES[probe].unit)]"
+
+# Axis label of a table column: the weather and timing columns, and <metric>_<probe> columns (e.g. rmsb_T, bias_imb_TOA)
+function column_label(col)
+    col === :weather_rmse && return "Weather: 14-day RMSE T [K]"
+    col === :sweep_ratio  && return "Runtime emulator / OBLW"
+    metric, probe = split(string(col), "_"; limit = 2)
+    return "Climate: " * axis_label(Symbol(metric), Symbol(probe))
+end
 
 
 

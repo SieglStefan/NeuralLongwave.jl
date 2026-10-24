@@ -23,6 +23,9 @@ tree_add(a::AbstractArray, b::AbstractArray)  = a .+ b
 tree_add(a::Tuple, b::Tuple)                  = map(tree_add, a, b)
 tree_add(a::NamedTuple, b::NamedTuple)        = map(tree_add, a, b)
 
+# Utility function for subtracting parameter/gradient trees
+tree_sub(a, b) = tree_add(a, tree_scale(b, -1f0))
+
 # Utility functions for scaling parameter/gradient trees
 tree_scale(a::Number, s)        = a * s
 tree_scale(a::AbstractArray, s) = a .* s

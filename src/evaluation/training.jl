@@ -40,11 +40,21 @@ end
 #   - train is a loaded run.train from a loaded train.csv (load_run())
 function block_ends(train)
 
-    # Block of every row: the start state online, the epoch offline
-    blocks = hasproperty(train, :start) ? train.start : train.epoch
+    # Block of every row: the curriculum step online (parallel starts, logged with disp),
+    # the start state in older online runs, the epoch offline
+    blocks = hasproperty(train, :disp)  ? train.n_seg :
+             hasproperty(train, :start) ? train.start : train.epoch
 
     # Return x-positions of in between blocks (between blocks = blocks[row] != blocks[row+1])
     return [row + 0.5 for row in 1:length(blocks)-1 if blocks[row] != blocks[row+1]]
+end
+
+
+# Draws the block separations of a training log (nothing if the run has a single block)
+function block_lines!(ax, train, style)
+    ends = block_ends(train)
+    isempty(ends) || vlines!(ax, ends; color = :gray, linestyle = :dot, linewidth = style.linewidth / 2)
+    return nothing
 end
 
 
@@ -76,6 +86,7 @@ rmse_scale(field) = field === :dT ? 86400 : 1
 function plot_training(
     runs;                   # training runs (collect_runs()), keyed by unit
     n_block = 1,            # rows per block of the loss mean
+    validation = true,      # draw the validation loss (offline runs only)
     looks   = nothing,      # appearance per unit
     title   = "",           # figure title
     style   = (;),          # entries of training_style() to change
@@ -83,7 +94,7 @@ function plot_training(
 
     # Full style and figure, offline runs add one legend entry for the validation lines
     style     = checked_merge(training_style(), style)
-    has_val   = any(run -> !isnothing(run.val), values(runs))
+    has_val   = validation && any(run -> !isnothing(run.val), values(runs))
     n_entries = n_legend_entries(looks, keys(runs)) + has_val
     fig       = new_figure(style, 3; title, n_entries)
 
@@ -115,8 +126,8 @@ function plot_training(
                        linewidth = style.linewidth, label = look.label)
             end
 
-            # Validation loss, one marker per epoch (offline only)
-            if metric === :loss_total && !isnothing(run.val)
+            # Validation loss, one marker per epoch (offline only, switched off with validation = false)
+            if metric === :loss_total && validation && !isnothing(run.val)
                 scatterlines!(ax, val_rows(run.train, run.val), positive(run.val.loss_total);
                               color = look.color, linestyle = :dash, linewidth = style.linewidth, markersize = 4)
             end
@@ -128,7 +139,7 @@ function plot_training(
         end
 
         # Block ends of the first run, the runs of one series share them
-        vlines!(ax, block_ends(first(values(runs)).train); color = :gray, linestyle = :dot, linewidth = style.linewidth / 2)
+        block_lines!(ax, first(values(runs)).train, style)
 
         return ax
     end
@@ -164,7 +175,7 @@ function plot_loss_shares(
     end
 
     # Draw block separations
-    vlines!(ax, block_ends(run.train); color = :gray, linestyle = :dot, linewidth = style.linewidth / 2)
+    block_lines!(ax, run.train, style)
 
     # Add legend and title to the figure
     add_legend!(fig, ax, style, 1, length(fields))
@@ -213,7 +224,7 @@ function plot_rmse(
         end
 
         # Block ends of the first run, the runs of one series share them
-        vlines!(ax, block_ends(first(values(runs)).train); color = :gray, linestyle = :dot, linewidth = style.linewidth / 2)
+        block_lines!(ax, first(values(runs)).train, style)
 
         return ax
     end

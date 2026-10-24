@@ -53,8 +53,8 @@ function NeuralLW(;
     # Extract number of vertical layers
     nlayers = spectral_grid.nlayers
 
-    # Load zscore statistics 
-    zscore = ZScoreStats(zscore_scheme, zscore_unit, input_spec, output_form)
+    # Load zscore statistics (profiles pooled over their levels for the weight-shared BiRNN, see ZScoreStats)
+    zscore = ZScoreStats(zscore_scheme, zscore_unit, input_spec, output_form; pooled = arch_config isa RNNConfig)
 
 
     # Calculate input and output dimension
@@ -119,14 +119,14 @@ Base.@propagate_inbounds function SpeedyWeather.parameterization!(
     X .= zscore.(X, em.zscore.input_mean, em.zscore.input_std)
 
     # Lux forward pass
-    Y, _ = Lux.apply(em.nn, X, em.ps, em.st)
+    Y, _ = Lux.apply(em.nn, reshape(X,:,1), em.ps, em.st)
 
     # Renormalize output variables
     Y .= inv_zscore.(Y, em.zscore.output_mean, em.zscore.output_std)
 
 
     # Write tendencies
-    write_lw!(ij, vars, model, em; Y)
+    write_lw!(ij, vars, model, em; Y=view(Y,:,1))
 
     return nothing
 end

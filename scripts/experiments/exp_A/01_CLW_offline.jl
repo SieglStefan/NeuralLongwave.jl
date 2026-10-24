@@ -18,6 +18,7 @@
 ### Stages, in this order:
 ###     1) training     bash scripts/launch.sh training exp_A 01_CLW_offline
 ###     2) rollout      bash scripts/launch.sh rollout  exp_A 01_CLW_offline
+###                         weather: tasks 0-4 (b_OBLW, b_ZeroLW, units), climate: tasks 5-8 (b_ZeroLW, units)
 ###     3) timing       bash scripts/launch.sh timing   exp_A 01_CLW_offline
 
 
@@ -31,7 +32,7 @@ SERIES_NAME = "01_CLW_offline"
 # Stack the default blocks of every stage
 DEFAULTS = (;
     training = merge(train_base(), train_oblw(), train_offline(), train_constlw()),
-    rollout  = merge(roll_base(),  roll_oblw(),  roll_weather(),  roll_climate()),
+    rollout  = merge(roll_base(),  roll_oblw(),  roll_weather(),  roll_climate(), (; climate_n_years = 3)),
     timing   = merge(time_base(),  time_oblw()),
 )
 

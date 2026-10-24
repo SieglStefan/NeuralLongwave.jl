@@ -11,9 +11,11 @@
 ###         - year_mean:    (year, gridpoint, layer, traj)
 ###
 ### Possible evaluations include:
-###         - Climate bias:             global bias ± 95 % CI against a tolerance band
+###         - Climate table:            global bias (± t-interval) and RMSB (± bootstrap interval) per unit,
+###                                     for the forest plot (plot_forest) and the skill planes (plot_skill_plane)
 ###         - Climate drift:            global bias vs. time
 ###         - Zonal cross sections:     layer vs. ring (heatmap) of the bias
+###         - Lon-lat maps:             lon. vs. lat. (heatmap) of the bias, column mean or one layer
 
 
 
@@ -50,14 +52,15 @@ end
 
 
 # Calculate bias (unit - reference) of a specific probe, averaged over one or several years (e.g. 3 or 2:10)
-function bias_years(rollout, ref, probe, years)
+#   - trajs: subset of the trajectories (e.g. 1:6), : = all
+function bias_years(rollout, ref, probe, years; trajs = :)
 
     # Check that both rollouts are comparable
     check_climate_pair(rollout, ref)
 
     # Average the chosen years (vcat turns 3 into [3]) to obtain (gridpoint, layer, traj)
-    run = dropdims(mean(rollout.year_mean[probe][vcat(years), :, :, :]; dims = 1); dims = 1)
-    reference = dropdims(mean(ref.year_mean[probe][vcat(years), :, :, :]; dims = 1); dims = 1)
+    run = dropdims(mean(rollout.year_mean[probe][vcat(years), :, :, trajs]; dims = 1); dims = 1)
+    reference = dropdims(mean(ref.year_mean[probe][vcat(years), :, :, trajs]; dims = 1); dims = 1)
 
     return run .- reference
 end
@@ -124,15 +127,23 @@ function climate_drift(rollout, ref, probe; smooth_days = 366)
         smoothed_bias[:, traj] = last(smoothed[traj])
     end
 
-    # Compute and return trajectory statistics of the smoothed biases (sample, )
-    return (; days = smoothed_days, traj_stats(smoothed_bias)...)
+    # Alive trajectories of every raw sample (a trajectory never revives after its blow-up)
+    alive_raw = [count(isfinite, view(column_bias, i, :)) for i in axes(column_bias, 1)]
+
+    # Raw sample at the center of every smoothing window (as in running_mean)
+    centers = (1:length(smoothed_days)) .+ window ÷ 2
+
+    # Compute and return trajectory statistics of the smoothed biases (sample, ), but n_valid from the RAW
+    # bias at the window center: the running mean skips NaNs, so a dead trajectory would otherwise count
+    # as alive for half a window (the death line of draw_curve! came ~window/2 too late)
+    return merge(traj_stats(smoothed_bias), (; days = smoothed_days, n_valid = alive_raw[centers]))
 end
 
 
 
 # Zonal cross section of the bias of given years in form of (ring, layer)
 #   - the ring mean is taken per trajectory FIRST, then the mean over trajectories
-function climate_zonal(rollout, ref, probe; years = 2:3)
+function climate_zonal(rollout, ref, probe; years = 3:7)
 
     # Calculate bias of given years to obtain (gridpoint, layer, traj) and extract grid
     traj_bias = bias_years(rollout, ref, probe, years)
@@ -151,6 +162,22 @@ function climate_zonal(rollout, ref, probe; years = 2:3)
     end
 
     return zonal
+end
+
+
+# Lon-lat map of the bias of given years: one value per grid point, mean over trajectories
+#   - layer = nothing: mean over all layers (column), a number: only that layer
+function climate_lonlat(rollout, ref, probe; years = 3:7, layer = nothing)
+
+    # Bias of given years (gridpoint, layer, traj)
+    traj_bias = bias_years(rollout, ref, probe, years)
+
+    # Chosen layers, averaged to (gridpoint, traj)
+    layers    = isnothing(layer) ? axes(traj_bias, 2) : (layer:layer)
+    map_bias  = dropdims(mean(view(traj_bias, :, layers, :); dims = 2); dims = 2)
+
+    # Mean over trajectories (gridpoint, )
+    return traj_stats(map_bias).mean
 end
 
 
@@ -177,10 +204,10 @@ t_quantile(df) = df < 1 ? NaN : Distributions.quantile(Distributions.TDist(df), 
 #   - per trajectory i:     d_i = area-weighted mean of (unit - reference) over grid points and layers
 #   - bias, std, se:        mean, standard deviation and standard error (std / sqrt(n)) of the d_i
 #   - n_valid, n_traj:      trajectories that completed the years / all trajectories
-function climate_stats(rollout, ref; probe = :T, years = 2:3)
+function climate_stats(rollout, ref; probe = :T, years = 3:7, trajs = :)
 
     # Calculate bias of given years to obtain (gridpoint, layer, traj) and extract area weights
-    traj_bias = bias_years(rollout, ref, probe, years)
+    traj_bias = bias_years(rollout, ref, probe, years; trajs)
     w = area_weights(rollout.spectral_grid)
 
 
@@ -197,6 +224,71 @@ function climate_stats(rollout, ref; probe = :T, years = 2:3)
               se      = stats.std[1] / sqrt(stats.n_valid[1]),
               n_valid = stats.n_valid[1],
               n_traj  = size(traj_bias, 3))
+end
+
+
+
+# Root mean square bias (RMSB) of a bias array (gridpoint, layer, traj), as in NeuralGCM
+#   - first the bias field averaged over the trajectories (the mean climate difference), (gridpoint, layer)
+#   - then the area-weighted root mean square of that field over all grid points and layers
+rmsb(traj_bias, w) = sqrt(wmean(abs2.(dropdims(mean(traj_bias; dims = 3); dims = 3)), w))
+
+
+# RMSB of a probe, its 95 % jackknife interval and the noise-corrected RMSB
+#   - jackknife: the RMSB is recomputed n times, each time without one trajectory; the spread of these values gives
+#     the standard error SE = sqrt((n-1)/n * sum((θ_i - mean(θ))²)), the interval is RMSB ± t_quantile(n-1) * SE
+#   - even a perfect emulator has RMSB > 0 (ensemble noise): compare with the noise floor (climate_noise)
+#   - corr: estimate of the RMSB of an infinite ensemble, sqrt(RMSB² - noise²) (0 if negative), where
+#     noise² = area-weighted mean of (variance of the bias over the trajectories / n)
+function climate_rmsb(rollout, ref; probe = :T, years = 3:7, trajs = :)
+
+    # Bias of given years (gridpoint, layer, traj), area weights and number of trajectories
+    traj_bias = bias_years(rollout, ref, probe, years; trajs)
+    w = area_weights(rollout.spectral_grid)
+    n = size(traj_bias, 3)
+
+    # RMSB of all trajectories
+    value = rmsb(traj_bias, w)
+
+    # Jackknife: RMSB without trajectory i, its standard error and the 95 % interval
+    leave_one_out = [rmsb(traj_bias[:, :, setdiff(1:n, i)], w) for i in 1:n]
+    se   = sqrt((n - 1) / n * sum(abs2, leave_one_out .- mean(leave_one_out)))
+    half = t_quantile(n - 1) * se
+
+    # Noise-corrected RMSB
+    noise2 = wmean(dropdims(var(traj_bias; dims = 3); dims = 3) ./ n, w)
+    corr   = sqrt(max(value^2 - noise2, 0))
+
+    return (; rmsb = value, se, lo = value - half, hi = value + half, corr)
+end
+
+
+# Climate skill of every rollout, one row per unit and for every probe:
+#   - bias_<probe>, bias_<probe>_lo/hi:   global bias and its 95 % t-interval (climate_stats)
+#   - rmsb_<probe>, rmsb_<probe>_lo/hi:   RMSB and its 95 % jackknife interval (climate_rmsb)
+#   - rmsbcorr_<probe>:                   noise-corrected RMSB (estimate for an infinite ensemble)
+#   - e.g. probes = (:T, :imb_TOA) -> bias_T, ..., rmsbcorr_imb_TOA
+function climate_table(rollouts, ref; probes = (:T,), years = 3:7, trajs = :)
+
+    return DataFrame(map(collect(keys(rollouts))) do unit
+
+        # Columns of every probe
+        columns = map(probes) do probe
+            s    = climate_stats(rollouts[unit], ref; probe, years, trajs)
+            r    = climate_rmsb(rollouts[unit], ref; probe, years, trajs)
+            half = t_quantile(s.n_valid - 1) * s.se
+
+            (Symbol("bias_$(probe)")    => s.bias,
+             Symbol("bias_$(probe)_lo") => s.bias - half,
+             Symbol("bias_$(probe)_hi") => s.bias + half,
+             Symbol("rmsb_$(probe)")    => r.rmsb,
+             Symbol("rmsb_$(probe)_lo") => r.lo,
+             Symbol("rmsb_$(probe)_hi") => r.hi,
+             Symbol("rmsbcorr_$(probe)") => r.corr)
+        end
+
+        return (; unit = string(unit), (column for probe_columns in columns for column in probe_columns)...)
+    end)
 end
 
 
@@ -259,7 +351,7 @@ function plot_climate_zonal(
     rollouts,               # climate rollouts, keyed by unit
     ref,                    # reference climate rollout (OBLW/climate_ref)
     probe;                  # probe (a profile, e.g. :T)
-    years  = 2:3,           # averaged years (e.g. 3 or 2:10)
+    years  = 3:7,           # averaged years (e.g. 3 or 2:10)
     looks  = nothing,       # labels per unit (panel titles)
     layout = nothing,       # panel layout, 0/1 matrix e.g. [0 1 0; 1 1 1; 1 1 1] (nothing = row by row)
     title  = "",            # figure title
@@ -277,57 +369,25 @@ end
 
 
 
-# Climate bias (unit - reference) with its 95 % confidence interval, one panel per probe, one row per rollout
-#   - dot: mean over trajectories of the global bias d_i, bar: ± t_quantile(n-1) * SE (the t-test turned around)
-#   - shaded: tolerance band ±tol - a unit catches the climate if its bar lies inside the band
-function plot_climate_bias(
-    rollouts,                       # climate rollouts, keyed by unit (the floor first, e.g. merge((; floor), units))
-    ref;                            # reference climate rollout (OBLW/climate_ref)
-    probes = (:T, :imb_TOA),        # one panel each
-    years  = 2:3,                   # evaluated years
-    tol    = nothing,               # tolerance per probe, e.g. (; T = 0.2, imb_TOA = 0.5) (nothing = no band)
-    looks  = nothing,               # appearance per unit
-    title  = "",                    # figure title
-    style  = (;),                   # entries of bias_style() to change
+# Lon-lat maps of the bias of given years, one panel per rollout
+#   - layer = nothing: mean over all layers (column), a number: only that layer (1 = top, nlayers = surface)
+function plot_climate_lonlat(
+    rollouts,               # climate rollouts, keyed by unit
+    ref,                    # reference climate rollout (OBLW/climate_ref)
+    probe;                  # probe (e.g. :T, :olw)
+    years  = 3:7,           # averaged years (e.g. 3 or 2:10)
+    layer  = nothing,       # layer of a profile (nothing = column mean)
+    looks  = nothing,       # labels per unit (panel titles)
+    layout = nothing,       # panel layout, 0/1 matrix e.g. [0 1 0; 1 1 1; 1 1 1] (nothing = row by row)
+    title  = "",            # figure title
+    style  = (;),           # entries of lonlat_style() to change
 )
 
-    # Full style and figure
-    style    = checked_merge(bias_style(), style)
-    n_panels = length(probes)
-    fig      = new_figure(style, n_panels; title)
+    # Compute maps for each rollout
+    maps = [climate_lonlat(rollout, ref, probe; years, layer) for rollout in values(rollouts)]
+    grid = first(values(rollouts)).spectral_grid.grid
 
-    # One row per rollout, the first one on top
-    units = collect(keys(rollouts))
-    rows  = collect(length(units):-1:1)
-
-
-    # One panel per probe
-    for (i_panel, probe) in enumerate(probes)
-
-        # Define panel, unit names only on the first one
-        ax = panel(fig, style, i_panel, n_panels; xlabel = axis_label(:bias, probe),
-                   yticks = (rows, unit_names(looks, units)), yticklabelsvisible = i_panel == 1)
-        ylims!(ax, 0.5, length(units) + 0.5)
-
-        # Tolerance band and zero line
-        !isnothing(tol) && haskey(tol, probe) && vspan!(ax, -tol[probe], tol[probe]; color = (:gray, 0.2))
-        vlines!(ax, [0]; color = :gray, linestyle = :dash, linewidth = style.linewidth / 2)
-
-        # One dot with its confidence interval per rollout
-        for (i_unit, unit) in enumerate(units)
-            s    = climate_stats(rollouts[unit], ref; probe, years)
-            look = look_of(looks, unit, i_unit, style)
-            half = t_quantile(s.n_valid - 1) * s.se
-
-            errorbars!(ax, [s.bias], [rows[i_unit]], [half]; direction = :x, color = look.color,
-                       linewidth = style.linewidth, whiskerwidth = 8)
-            scatter!(ax, [s.bias], [rows[i_unit]]; color = look.color, marker = look.marker,
-                     markersize = look.markersize)
-        end
-    end
-
-    # Add title to the figure (units are on the y-axis, no legend)
-    add_title!(fig, style, title)
-
-    return fig
+    # Plot heatmaps
+    return plot_lonlat(maps, grid; titles = unit_names(looks, keys(rollouts)),
+                       signed = true, label = axis_label(:bias, probe), title, layout, style)
 end

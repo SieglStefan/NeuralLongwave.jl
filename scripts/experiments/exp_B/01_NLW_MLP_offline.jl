@@ -18,6 +18,7 @@
 ### Stages, in this order:
 ###     1) training     bash scripts/launch.sh training exp_B 01_NLW_MLP_offline
 ###     2) rollout      bash scripts/launch.sh rollout  exp_B 01_NLW_MLP_offline
+###                         weather: tasks 0-27 (b_OBLW, units), climate: tasks 28-54 (unit i at 28+i)
 ###     3) timing       bash scripts/launch.sh timing   exp_B 01_NLW_MLP_offline
 
 

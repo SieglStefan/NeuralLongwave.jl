@@ -69,27 +69,20 @@ end
 # Print information about the online training run configuration
 function print_config(tc::TrainConfigOnline, dt_sec)
 
-    # Single time step in days
-    dt_day = dt_sec /3600 /24
+    # Single time step in hours
+    dt_hour = dt_sec / 3600
 
-    # Gradients per start state and total updates
-    up_total = tc.n_starts * tc.n_updates
-
-    # Length of one gradient segment, first and last start state
-    t_seg_start = tc.n_seg_0 * dt_day
-    t_seg_end   = (tc.n_seg_0 + tc.n_seg_inc * (tc.n_starts - 1)) * dt_day
-
-    # Simulated time per start state
-    t_start_first = tc.n_updates * tc.n_accum * (t_seg_start + tc.n_gap * dt_day)
-    t_start_last  = tc.n_updates * tc.n_accum * (t_seg_end   + tc.n_gap * dt_day)
+    # Simulated time of one reference trajectory (longest segment, upper bound)
+    t_ref_days = tc.n_updates * tc.n_accum * (tc.n_seg_max + tc.n_gap) * dt_hour / 24
 
     # Print info
     println("----------Online training configuration:----------")
-    println("  - Total updates: ", up_total, "\t(", tc.n_updates, " per start state, ", tc.n_accum, " gradients each)")
-    println("  - Learning rate budget: ", eta_budget(tc.eta0, tc.eta_decay, tc.n_starts, tc.n_updates))
-    println("  - Segment length (hours): \t\tStart: ", t_seg_start*24, "\tEnd: ", t_seg_end*24)
-    println("  - Simulated time per start state (days): \tFirst: ", t_start_first,  "\tLast: ", t_start_last)
-    println("  - Total simulated time (days): ", tc.n_starts * (t_start_first + t_start_last) / 2)
+    println("  - Updates: ", tc.n_updates, "\t(", tc.n_starts, " reference trajectories x ", tc.n_accum, " segments each)")
+    println("  - Learning rate: ", tc.eta0, "\t(warm-up ", tc.n_warmup, " updates, decay ", tc.eta_decay, " per ", tc.n_block, " updates)")
+    println("  - Segment length (hours): \tStart: ", tc.n_seg_0 * dt_hour, "\tMax: ", tc.n_seg_max * dt_hour,
+            "\t(+", tc.n_seg_inc, " steps per block)")
+    println("  - Validation: ", length(tc.val_restarts), " states, ", tc.n_seg_val * dt_hour, " hours, every ", tc.n_block, " updates")
+    println("  - Simulated time per reference trajectory (days): ", t_ref_days)
     println("--------------------------------------------------")
 
     return nothing

@@ -119,9 +119,9 @@ function training_offline(;
         end
 
 
-        # Evaluate on validation set (held-out trajectories)
+        # Evaluate on validation set (held-out trajectories), the network forward pass in chunks to bound the memory
         metrics_val = compute_metrics(
-            residuals_offline(emulator.ps, offline_parts(emulator)..., val_set),
+            residuals_offline(emulator.ps, offline_parts(emulator)..., val_set; chunk_size = 100_000),
             batch_config(tc.loss_config, val_set),
             emulator,
             make_zero(emulator.ps)

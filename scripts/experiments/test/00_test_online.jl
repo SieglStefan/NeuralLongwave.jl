@@ -33,6 +33,7 @@ SERIES = (;
             zscore_unit  = "test",
             restart_unit = "test",
             restarts     = [(run, season) for season in 1:4 for run in 1:2],
+            val_restarts = [(1, 4)],
 
             width        = 16,
             n_hidden     = 1,
@@ -41,8 +42,12 @@ SERIES = (;
             n_starts     = 2,
             n_updates    = 2,
             n_accum      = 2,
+            n_block      = 1,
+            n_warmup     = 1,
             n_seg_0      = 5,
             n_seg_inc    = 1,
+            n_seg_max    = 6,
+            n_seg_val    = 5,
             n_gap        = 1,
 
             do_autodiff  = false,

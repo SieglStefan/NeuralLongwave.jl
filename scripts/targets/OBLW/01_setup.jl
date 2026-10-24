@@ -1,7 +1,7 @@
 ### OBLW 01: SETUP
 ###
 ### The base of everything else:
-###     - 5 independent spinup runs from the SW default initial state, 10 years each 
+###     -  7 independent spinup runs from the SW default initial state, 10 years each 
 ###             -> the restart states (run, season): the last year of every run, 13 seasons 4 weeks apart
 ###             -> RMSE cap (maximum global RMSE distance)
 ###     - the error growth study: 5 slightly perturbed copies of one restart state, 120 days
@@ -9,9 +9,9 @@
 ### Analysed in evaluation/set_OBLW/01_restart_states.ipynb and 02_spinup.ipynb.
 ###
 ### Stages, in this order (the error growth runs start from the restart states):
-###     1) raw_data 0-4     bash scripts/launch.sh raw_data OBLW 01_setup 0-4     spinup runs, 10 years (one job per run)
+###     1) raw_data 0-6     bash scripts/launch.sh raw_data OBLW 01_setup 0-6     spinup runs, 10 years (one job per run)
 ###     2) derive   0       bash scripts/launch.sh derive   OBLW 01_setup 0       derive restart states
-###     3) raw_data 5-7     bash scripts/launch.sh raw_data OBLW 01_setup 5-7     error growth runs
+###     3) raw_data 7-9     bash scripts/launch.sh raw_data OBLW 01_setup 7-9     error growth runs
 ###     4) derive   1-2     bash scripts/launch.sh derive   OBLW 01_setup 1-2     spinup statistics, error growth
 
 
@@ -38,12 +38,12 @@ SERIES = (;
 
     raw_data = [
 
-        # 0-4: Spinup runs - one job per run, 5 trajectories from the SW default initial state (trajectory k = run k)
+        # 0-6: Spinup runs - one job per run, 5 trajectories from the SW default initial state (trajectory k = run k)
         [(;
             unit            = "01_restart_states",
             data_type       = :general,
             base_seed       = 0,                        # seeds 1...5
-            starts          = fill(:default, 5),
+            starts          = fill(:default, 7),
             only_traj       = k,
 
             start_date      = DateTime(2000, 1, 1),
@@ -51,10 +51,10 @@ SERIES = (;
             sim_days        = 10*365,
             sample_hours    = 7*24,
             phase_shift     = -1,
-        ) for k in 1:5]...,
+        ) for k in 1:7]...,
 
 
-        # 5-7: Error growth over 120 days - 5 perturbed copies of the restart state (1, 4j)
+        # 7-9: Error growth over 120 days - 5 perturbed copies of the restart state (1, 4j)
         [(;
             unit            = REPS_120[j],
             data_type       = :general,
@@ -73,12 +73,12 @@ SERIES = (;
 
     derive = [
 
-        # 0: Restart states (run, season) of the 5 spinup runs  -> data/restart_states/OBLW/default/
+        # 0: Restart states (run, season) of the 7 spinup runs  -> data/restart_states/OBLW/default/
         (;
             unit            = "restart_states",
             steps           = (:restart_states,),
             raw_unit        = "01_restart_states",
-            trajs           = 1:5,
+            trajs           = 1:7,
             restart_unit    = "default",
             n_keep          = 13,
             stride          = 4,
@@ -89,7 +89,7 @@ SERIES = (;
             unit            = "spinup",
             steps           = (:global_means, :rmse_caps),
             raw_unit        = "01_restart_states",
-            trajs           = 1:5,
+            trajs           = 1:7,
             day_min         = 3*365,
         ),
 

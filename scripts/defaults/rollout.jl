@@ -127,7 +127,7 @@ roll_climate() = (;
 
     # Leg settings
     climate_probes         = CLIMATE_PROBES,    # fields the rollout is judged on
-    climate_n_years        = 3,                 # rollout length in years (one mean map per year, year 1 = adjustment)
+    climate_n_years        = 7,                 # rollout length in years (one mean map per year, year 1:2 = adjustment)
     climate_year_days      = 366,               # length of one averaging "year" in days (shorter only for tests)
     climate_sample_hours   = 24f0,              # nominal sampling cadence in hours
     climate_phase_shift    = -1,                # precessing through the diurnal cycle (true 24 h means)
@@ -147,10 +147,14 @@ roll_climate() = (;
 
 # Split every unit into two parallel tasks: the weather leg and the climate leg. Both write into the
 # same rollout folder (weather.jld2, climate.jld2).
+#   - order: ALL weather tasks first, then ALL climate tasks (w1, w2, ..., c1, c2, ...),
+#     so the weather legs are one contiguous array range and the climate legs another
 #   - e.g. rollout = split_tasks(DEFAULTS.rollout, [(; unit = "b_OBLW", baseline = :OBLW), ...])
 function split_tasks(defaults, units)
 
-    tasks = NamedTuple[]
+    weather_tasks = NamedTuple[]
+    climate_tasks = NamedTuple[]
+
     for u in units
 
         # Legs of this unit (a leg runs only if its block was stacked and not switched off)
@@ -160,14 +164,14 @@ function split_tasks(defaults, units)
 
         # Weather leg: one task, climate switched off
         if has_weather
-            push!(tasks, has_climate ? merge(u, (; climate_n_years = 0)) : u)
+            push!(weather_tasks, has_climate ? merge(u, (; climate_n_years = 0)) : u)
         end
 
         # Climate leg: one task, weather switched off
         if has_climate
-            push!(tasks, has_weather ? merge(u, (; weather_n_starts = 0)) : u)
+            push!(climate_tasks, has_weather ? merge(u, (; weather_n_starts = 0)) : u)
         end
     end
 
-    return tasks
+    return [weather_tasks; climate_tasks]
 end

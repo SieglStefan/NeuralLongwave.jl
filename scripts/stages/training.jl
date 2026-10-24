@@ -102,6 +102,7 @@ function stage_training(c, job)
             restart_scheme  = c.restart_scheme,
             restart_unit    = c.restart_unit,
             restarts        = c.restarts,
+            val_restarts    = c.val_restarts,
 
             eta0            = c.eta0,
             eta_decay       = c.eta_decay,
@@ -114,8 +115,13 @@ function stage_training(c, job)
             n_starts        = c.n_starts,
             n_updates       = c.n_updates,
             n_accum         = c.n_accum,
+            n_block         = c.n_block,
+            n_warmup        = c.n_warmup,
+            ema_decay       = c.ema_decay,
             n_seg_0         = c.n_seg_0,
             n_seg_inc       = c.n_seg_inc,
+            n_seg_max       = c.n_seg_max,
+            n_seg_val       = c.n_seg_val,
             n_gap           = c.n_gap,
 
             fac_pert_T      = c.fac_pert_T,

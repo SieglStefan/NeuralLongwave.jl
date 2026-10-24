@@ -109,7 +109,7 @@ function weather_table(
 
         return (; unit               = string(unit),
                   weather_rmse       = weather_score.rmse,
-                  weather_se         = weather_score.std / sqrt(weather_score.n_valid),
+                  weather_rmse_se    = weather_score.std / sqrt(weather_score.n_valid),
                   weather_rmse_early = weather_early.rmse,
                   weather_alive      = weather_score.n_valid,
                   weather_n_traj     = length(ro_weather[unit].traj_raw))
