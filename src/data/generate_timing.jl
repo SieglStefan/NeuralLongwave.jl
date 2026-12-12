@@ -31,6 +31,7 @@ function generate_timing(;
     schemes,                # NamedTuple of schemes (unit names), the first one is the reference
     spectral_grid,          # used spectral grid
     model_type,             # SW model (e.g. PrimitiveWetModel)
+    co2,                    # CO2 concentration in ppm (nothing = no greenhouse gases, see build_model)
     restart_scheme,         # scheme folder of the restart state all schemes start from
     restart_unit,           # specific restart unit within the restart folder
     restart,                # (run, season) restart state all schemes start from
@@ -45,7 +46,7 @@ function generate_timing(;
 
     # Initialize simulations of all schemes (target + emulators) and do a first initial step
     sims = map(schemes) do scheme
-        sim = initialize!(model_type(spectral_grid; longwave_radiation = scheme))
+        sim = initialize!(build_model(model_type, spectral_grid, scheme; co2))
         restart_from!(sim, state0, 2)
     end
 
@@ -106,7 +107,7 @@ end
 
     # Shortcut variables
     vars, model = sim.variables, sim.model
-    scheme = model.longwave_radiation
+    scheme = model.radiation.longwave
 
     # Global hook (BatchedLW: one forward pass for all columns), as SpeedyWeather calls it before the columns
     SpeedyWeather.parameterization!(vars, scheme, model)

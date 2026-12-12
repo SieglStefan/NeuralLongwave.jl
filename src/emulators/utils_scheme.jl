@@ -34,8 +34,9 @@ build_scheme(::Val{:OBLW}, SG; em_ocean = 0.98f0, em_land = 0.98f0, kwargs...) =
                                 emissivity_ocean = em_ocean,
                                 emissivity_land  = em_land))
 
-# Build an AnalyticBandRadiation target scheme
-build_scheme(::Val{:ABR}, SG; em_ocean = 1f0, em_land = 1f0, kwargs...) = nothing
+# Build an AnalyticBandLongwave target scheme (NumericalRadiation, Williams 2026), CO2 comes from the model
+build_scheme(::Val{:ABR}, SG; em_ocean = 1f0, em_land = 1f0, kwargs...) =
+    AnalyticBandLongwave(SG; ocean_emissivity = em_ocean, land_emissivity = em_land)
 
 
 
@@ -53,7 +54,7 @@ build_scheme(::Val{:ConstLW}, SG; output_form, zscore_scheme, zscore_unit, em_oc
         zscore_unit   = zscore_unit,
         def_ocean_em  = em_ocean,
         def_land_em   = em_land,
-        def_co2       = co2,
+        def_co2       = something(co2, 280f0),      # nothing (OBLW: no CO2 in the model) -> 280 ppm
     )
 
 # Build a NeuralLW emulator scheme, its architecture chosen by arch_type
@@ -77,7 +78,7 @@ function build_scheme(::Val{:NeuralLW}, SG; arch_type, n_hidden, width, act, inp
         zscore_unit   = zscore_unit,
         def_ocean_em  = em_ocean,
         def_land_em   = em_land,
-        def_co2       = co2,
+        def_co2       = something(co2, 280f0),      # nothing (OBLW: no CO2 in the model) -> 280 ppm
     )
 end
 
@@ -107,10 +108,11 @@ function info_scheme(scheme::OneBandLongwave)
     )
 end
 
-# Information about AnalyticBandRadiation target
-#function info_scheme(scheme::AnalyticBandRadiation)
-#    return nothing
-#end
+# Information about an AnalyticBandLongwave scheme (the ABR target): every parameter of the scheme
+info_scheme(scheme::AnalyticBandLongwave) = (;
+    scheme = "AnalyticBandLongwave",
+    (name => getfield(scheme, name) for name in fieldnames(typeof(scheme)))...,
+)
 
 
 

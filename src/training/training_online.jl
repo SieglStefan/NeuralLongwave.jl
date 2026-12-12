@@ -173,8 +173,8 @@ function training_online(;
 
 
         # Update training simulation and the emulator-driven reference trajectories
-        sims     = @set sims.emulator.model.longwave_radiation = emulator
-        sim_refs = [driven[k] ? (@set sim.model.longwave_radiation = emulator) : sim for (k, sim) in enumerate(sim_refs)]
+        sims     = @set sims.emulator.model.radiation.longwave = emulator
+        sim_refs = [driven[k] ? (@set sim.model.radiation.longwave = emulator) : sim for (k, sim) in enumerate(sim_refs)]
 
 
         # Validate the averaged emulator after every block
@@ -207,7 +207,7 @@ segment_loss_config(lc, n_seg, n_seg_0) = LossConfig(
 function log_validation(sims, vals, tc, emulator, update)
 
     # Training simulation with the validated emulator, loss normalized to the validation segment
-    sims_val = @set sims.emulator.model.longwave_radiation = emulator
+    sims_val = @set sims.emulator.model.radiation.longwave = emulator
     lc_val   = segment_loss_config(tc.loss_config, tc.n_seg_val, tc.n_seg_0)
 
     # One row per validation state

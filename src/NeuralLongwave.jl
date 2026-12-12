@@ -2,6 +2,7 @@ module NeuralLongwave
 
 
 using SpeedyWeather
+using NumericalRadiation: AnalyticBandLongwave      # ABR target (loads SpeedyWeather's NumericalRadiation extension)
 
 using Lux
 using Optimisers

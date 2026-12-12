@@ -1,7 +1,7 @@
 ### Stage: timing
 ###
 ### Objective: Runtime of every scheme relative to the reference (the FIRST task, normally b_OBLW)
-###     - experiment series only, ONE job times ALL tasks (interleaved, so they share the machine state)
+###     - experiment files only, ONE job times ALL units of the task (interleaved, so they share the machine state)
 ###     - output: results/<experiment>/<series>/timing/
 
 
@@ -49,6 +49,7 @@ function stage_timing(configs, job)
         schemes        = schemes,
         spectral_grid  = spectral_grid,
         model_type     = c.model_type,
+        co2            = c.co2,
         restart_scheme = c.restart_scheme,
         restart_unit   = c.restart_unit,
         restart        = c.restart,

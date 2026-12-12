@@ -90,7 +90,7 @@ function rollout_weather(
 
     # Read reference metadata
     meta = with_raw_data(raw_dir, first(trajs)) do d
-        (; d.spectral_grid, d.model_type, d.n_states, d.gap_steps, d.steps_per_day)
+        (; d.spectral_grid, d.model_type, d.co2, d.n_states, d.gap_steps, d.steps_per_day)
     end
 
     # Extract grid dimensions (number of grid points per state and NT of number of vertical layers per probe)
@@ -164,12 +164,12 @@ function rollout_weather(
 
 
                 # Fresh simulation for every trajectory
-                sim = initialize!(meta.model_type(meta.spectral_grid; longwave_radiation = scheme))
+                sim = initialize!(build_model(meta.model_type, meta.spectral_grid, scheme; meta.co2))
                 spinup_leapfrog!(sim; total_steps = horizon_sampled * meta.gap_steps)
 
                 # Build the implicit operators from state0 (as the reference did), then overwrite the prognostic state with start sample s
                 restart_from!(sim, state0, 0)
-                copy!(sim.variables, d[s])
+                copy_state!(sim.variables, d[s])
 
 
                 # Index counter for stored fields
@@ -271,6 +271,7 @@ function rollout_climate(
     scheme;                 # scheme to roll out
     spectral_grid,          # spectral grid
     model_type,             # SpeedyW model (e.g. PrimitiveWetModel)
+    co2,                    # CO2 concentration in ppm, or a function of time (nothing = none, see build_model)
     restart_scheme,         # scheme folder of the restart states
     restart_unit,           # unit folder of the restart states
     restarts,               # (run, season) restart states to start from - one trajectory each
@@ -323,7 +324,7 @@ function rollout_climate(
     for (i_traj, (run, season)) in enumerate(restarts)
 
         # Fresh simulation, loaded with the restart state (run, season)
-        sim = initialize!(model_type(spectral_grid; longwave_radiation = scheme))
+        sim = initialize!(build_model(model_type, spectral_grid, scheme; co2))
         restart_from!(sim, restart_state(restart_scheme, restart_unit, run, season), 0)
 
         # Optional perturbation (for noise floor run), seeded by the restart state

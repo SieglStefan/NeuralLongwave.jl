@@ -35,14 +35,17 @@ using Test
 const NL = NeuralLongwave
 
 
-# Spectral grid of every test (the same as scripts/defaults/training.jl)
+# Spectral grid of every test (the same as the experiment files in scripts/experiments/)
 const SG = SpectralGrid(truncation = 32, nlayers = 8)
 const NLAYERS = SG.nlayers
 
 # Stored data used by the tests (must exist locally, see memory: hpc-workflow)
-const ZSCORE      = (; zscore_scheme = "OBLW", zscore_unit = "default")         # data/zscore/OBLW/default
-const RESTART     = (; scheme = "OBLW", unit = "default")                       # data/restart_states/OBLW/default
-const TARGET_DATA = (; scheme = "OBLW", unit = "training_data")                 # data/column_io/OBLW/training_data
+#   - DATA = "OBLW":       the production data (data/*/OBLW/)
+#   - DATA = "OBLW_test":  the QUICK data of scripts/setup/OBLW.jl (minutes to generate, until OBLW is regenerated on SW 0.23)
+const DATA        = "OBLW_test"
+const ZSCORE      = (; zscore_scheme = DATA, zscore_unit = "default")           # data/zscore/<DATA>/default
+const RESTART     = (; scheme = DATA, unit = "default")                         # data/restart_states/<DATA>/default
+const TARGET_DATA = (; scheme = DATA, unit = "training_data")                   # data/column_io/<DATA>/training_data
 
 # Radiation constants of target and emulator (OBLW)
 const RAD = (; em_ocean = 0.98f0, em_land = 0.98f0, co2 = 280f0)
@@ -108,7 +111,7 @@ end
 
 
 # Fresh (initialized) simulation with a given longwave scheme
-new_sim(scheme) = initialize!(PrimitiveWetModel(SG; longwave_radiation = scheme))
+new_sim(scheme) = initialize!(PrimitiveWetModel(SG; radiation = Radiation(SG; longwave = scheme)))
 
 # Restart state (run, season) of the test restart data
 restart(run = 1, season = 1) = NL.restart_state(RESTART.scheme, RESTART.unit, run, season)
@@ -137,6 +140,7 @@ function make_raw_data(dir; traj = 1, sim_days = 3)
         spectral_grid  = SG,
         model_type     = PrimitiveWetModel,
         lw_scheme      = oblw(),
+        co2            = nothing,                       # OBLW: no greenhouse gases
         t_spinup       = Day(1),
         start_date     = DateTime(2000, 1, 1),          # unused for a restart start
         restart_scheme = RESTART.scheme,

@@ -2,7 +2,7 @@
 ###
 ### Structs for holding the training configuration parameters for offline and online training
 ###
-### No field has a default: every value is set in scripts/defaults/training.jl (one place only)
+### No field has a default: every value is set in the experiment file (scripts/experiments/, one place only)
 
 
 
@@ -40,7 +40,7 @@ end
     seed::Int                           # seed for RNG
 
     model::Type                         # model used for training
-    target::SpeedyWeather.AbstractLongwave      # target LW scheme
+    target::Any                                 # target LW scheme (any scheme, e.g. ABR is no SW AbstractLongwave)
 
     restart_scheme::String              # scheme of the restart state data
     restart_unit::String                # name of the restart state data

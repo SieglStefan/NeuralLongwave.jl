@@ -75,10 +75,10 @@
         @test norm(g) > 0
 
         # Loss after n_seg steps for other emulator parameters
-        em_sim = sims.emulator.model.longwave_radiation
+        em_sim = sims.emulator.model.radiation.longwave
         p, re  = Optimisers.destructure(em_sim.ps)
         function loss_at(ps)
-            sims_e = @set sims.emulator.model.longwave_radiation = NL.update_ps(em_sim, ps)      # @set returns the whole NamedTuple
+            sims_e = @set sims.emulator.model.radiation.longwave = NL.update_ps(em_sim, ps)      # @set returns the whole NamedTuple
             NL.restart_from!(sims_e.emulator, vars0, n_seg)
             return NL.loss_online(sims_e.emulator.variables, sims.target.variables, tc_flux.loss_config)
         end

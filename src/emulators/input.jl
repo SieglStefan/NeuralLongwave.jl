@@ -39,7 +39,7 @@ end
 
     # Write humidity to input vector X
     for k in axes(q, 2)
-        X[o+k] = log10(q[ij,k] + 1e-7)
+        X[o+k] = log10(q[ij,k] + 1f-7)                  # Float32 floor (1e-7 would compute in Float64)
     end
 
     # Return increased offset for next input variable

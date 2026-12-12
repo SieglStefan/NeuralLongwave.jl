@@ -1,4 +1,4 @@
-### EXPERIMENT D - 01: NeuralLW BiRNN OFFLINE (cell and width sweep)
+### EXPERIMENT D - 01: NeuralLW BiRNN OFFLINE with FluxOutput (cell and width sweep)
 ###
 ### Questions:
 ###     - Does a vertical BiRNN (FluxOutput) fit better than the MLPs of exp_B and exp_C?
@@ -8,68 +8,89 @@
 ###     - Cell:         vanilla (:RNN), LSTM (:LSTM)
 ###     - Width:        16, 32, 64 (hidden state carried between the layers)
 ###
-### Baselines (not trained, built from a recipe), and where they are generated:
-###     - OBLW          the target       weather: b_OBLW here (sanity check, RMSE exactly 0), timing reference here
-###                                      climate: results/OBLW/climate_ref     (targets/OBLW/03_reference.jl)
-###     - OBLW pert.    climate noise    climate: results/OBLW/climate_noise   (targets/OBLW/03_reference.jl)
+### Baselines (not trained, built from a recipe):
+###     - b_OBLW        the target: weather sanity check (RMSE exactly 0), timing reference
+###                     (its climate is results/OBLW/climate_ref, the noise floor results/OBLW/climate_noise)
 ###
-### Stages, in this order:
-###     1) training     bash scripts/launch.sh training exp_D 01_NLW_BiRNN_offline
-###     2) rollout      bash scripts/launch.sh rollout  exp_D 01_NLW_BiRNN_offline 0-6          weather (b_OBLW, all units)
-###                     climate only for a shortlist: climate of unit i (0-based in UNITS) is task 7+i
-###     3) timing       bash scripts/launch.sh timing   exp_D 01_NLW_BiRNN_offline
+### Stages:
+###     bash scripts/launch.sh exp_D 01_NLW_BiRNN_offline all         training, then weather + climate + timing
+###     bash scripts/launch.sh exp_D 01_NLW_BiRNN_offline --list      every task of every stage
 
 
 
 
 
-# Define series name
-SERIES_NAME = "01_NLW_BiRNN_offline"
+# Target and its evaluation protocol (scripts/common.jl)
+TARGET = TARGETS.OBLW
+EVAL   = EVAL_OBLW
 
 
-# Stack the default blocks of every stage
-DEFAULTS = (;
-    training = merge(train_base(), train_oblw(), train_offline(), train_neurallw()),
-    rollout  = merge(roll_base(),  roll_oblw(),  roll_weather(),  roll_climate()),
-    timing   = merge(time_base(),  time_oblw()),
+# Training defaults of every unit (a unit overrides single keys)
+TRAINING = (;
+
+    # General
+    seed            = 5000,                     # used seed for rng
+    overwrite       = true,                     # whether an existing output folder is overwritten
+    truncation      = 32,                       # truncation of the spectral grid
+    nlayers         = 8,                        # number of vertical layers
+    TARGET...,                                  # target scheme and its constants
+
+    # Emulator
+    emulator_type   = :NeuralLW,                # neural network emulator
+    output_form     = FluxOutput(),             # output form of the emulator
+    inputs          = [:T, :sinlat2, :ps, :Usfc],   # input names of the network (provably complete for OBLW)
+    zscore_scheme   = "OBLW",                   # zscore statistics: data/zscore/<zscore_scheme>/<zscore_unit>/
+    zscore_unit     = "default",
+
+    # Architecture
+    arch_type       = :LSTM,                    # architecture type (MLP, RNN or LSTM)
+    n_hidden        = 2,                        # number of hidden layers (MLP only)
+    width           = 32,                       # width of the hidden layers (RNN: hidden state)
+    act             = tanh,                     # activation function
+
+    # Warm start (nothing = build a fresh emulator)
+    init_experiment = nothing,
+    init_series     = nothing,
+    init_unit       = nothing,
+
+    # Offline training
+    mode            = :offline,                 # training mode
+    loss_weights    = (; olw = 1f0, slwd = 1f0, dT = 1f0),      # weights of the loss terms
+    target_scheme   = "OBLW",                   # target dataset: data/column_io/<target_scheme>/<target_unit>/
+    target_unit     = "training_data",
+    target_trajs    = 1:4,                      # raw data trajectories of the target dataset used
+    n_val_trajs     = 1,                        # nr. of trajectories held out for validation (the last ones)
+
+    # Learning
+    eta0            = 1f-2,                     # initial learning rate
+    eta_decay       = 0.9f0,                    # learning rate decay factor per epoch
+    clip_norm       = 1f0,                      # gradient clipping norm
+    weight_decay    = 0f0,                      # weight decay factor
+    n_epochs        = 60,                       # number of epochs
+    n_batches       = 100,                      # number of batches per epoch
+    batchsize       = 1024,                     # training batch size
 )
 
 
-# Recurrent cells of the sweep, unit name -> arch type
-CELLS = (; rnn = :RNN, lstm = :LSTM)
-
-# Width axis
+# Recurrent cells and width axis of the sweep, unit name -> arch type
+CELLS  = (; rnn = :RNN, lstm = :LSTM)
 WIDTHS = (16, 32, 64)           # width of the hidden state
 
 
-# Trained units
-UNITS = [
-
-    (;
-        unit        = "$(cell)_w$(lpad(width, 3, '0'))",
-        output_form = FluxOutput(),
-
-        arch_type   = CELLS[cell],
-        width       = width,
-        act         = tanh,
-
-        eta0        = 1f-2,     # same schedule as the MLPs of exp_B/exp_C (1f-2, decay 0.9, 60 epochs)
-
-        n_epochs    = 60
-    )
-
-    for cell in keys(CELLS) for width in WIDTHS
-]
-
-# Baselines
-OBLW = (; unit = "b_OBLW", baseline = :OBLW)
-
-
-# Define the tasks of every stage
-#   - rollout: b_OBLW weather only, its climate is the reference results/OBLW/climate_ref
-#   - timing:  the first task is the reference every runtime is relative to
-SERIES = (;
-    training = UNITS,
-    rollout  = split_tasks(DEFAULTS.rollout, [weather_only(OBLW); names_only(UNITS)]),
-    timing   = [OBLW; names_only(UNITS)],
+# Units: baseline and one trained unit per (cell, width), e.g. lstm_w032
+UNITS = (;
+    b_OBLW = (; baseline = :OBLW),
+    (Symbol("$(cell)_w$(lpad(width, 3, '0'))") => (; arch_type = CELLS[cell], width) for cell in keys(CELLS) for width in WIDTHS)...,
 )
+
+
+# Tasks of every stage (one entry = one job, a vector of units = one job running all of them)
+TASKS = (;
+    training = trained(UNITS),
+    weather  = collect(keys(UNITS)),
+    climate  = trained(UNITS),
+    timing   = [collect(keys(UNITS))],          # first unit = reference of every runtime
+)
+
+
+PLAN = experiment_plan(; TARGET, TRAINING, EVAL, UNITS, TASKS)

@@ -78,6 +78,7 @@
         climate = (;
             spectral_grid  = SG,
             model_type     = PrimitiveWetModel,
+            co2            = nothing,
             restart_scheme = RESTART.scheme,
             restart_unit   = RESTART.unit,
             restarts       = [(1, 1)],

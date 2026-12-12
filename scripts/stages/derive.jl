@@ -2,7 +2,7 @@
 ###
 ### Objective: Turn raw data into derived artifacts (the heavy steps that used to run inside 
 ### the evaluation/set_<SCHEME> notebooks - the notebooks now only load and plot the results)
-###     - target series only: the scheme is the group (e.g. OBLW), the raw data is data/raw_data/<SCHEME>/<series>/
+###     - setup files only, the raw data is data/raw_data/<scheme>/<series>/
 ###
 ### Steps (a task lists them in steps, they run in that order):
 ###     - :restart_states   restart states (run, season) of the spinup     -> data/restart_states/<SCHEME>/<restart_unit>/
@@ -23,9 +23,9 @@ is_analysis_step(step) = step in (:global_means, :rmse_caps, :error_growth)
 
 function stage_derive(c, job)
 
-    # Scheme of the raw data and the raw data folder of this series
-    scheme  = job.group
-    raw_dir = raw_data_dir(scheme, job.series, c.raw_unit)
+    # Scheme of the raw data and the raw data folder
+    scheme  = c.scheme
+    raw_dir = raw_data_dir(scheme, c.series, c.raw_unit)
 
     # Results folder of the analysis steps (only created if one of them runs)
     out_dir = reference_dir(scheme, c.unit)
@@ -36,7 +36,7 @@ function stage_derive(c, job)
     # Run every step in the given order
     for step in c.steps
 
-        @info "Derive step :$(step) of $(scheme) / $(job.series) / $(c.unit)"
+        @info "Derive step :$(step) of $(scheme) / $(c.series) / $(c.unit)"
 
         if step === :restart_states
 
@@ -61,7 +61,7 @@ function stage_derive(c, job)
         elseif step === :error_growth
 
             # RMSE between the trajectory pairs of every raw unit (repetitions of perturbed restarts)
-            dirs      = [raw_data_dir(scheme, job.series, raw_unit) for raw_unit in c.raw_units]
+            dirs      = [raw_data_dir(scheme, c.series, raw_unit) for raw_unit in c.raw_units]
             distances = [traj_distance(d, d, a, b; probes = c.probes) for d in dirs for a in c.trajs for b in c.trajs if a < b]
             NeuralLongwave.save(distances; dir = out_dir, file = "distances.jld2")
 
@@ -81,7 +81,7 @@ function stage_derive(c, job)
             NeuralLongwave.save(coeffs; dir = zscore_dir(scheme, c.zscore_unit), file = "coeffs.jld2")
 
         else
-            error("Unknown derive step :$(step) - see scripts/defaults/derive.jl")
+            error("Unknown derive step :$(step) - see the header of this file")
         end
     end
 

@@ -107,6 +107,20 @@ end
 
 
 
+# SW model with the given longwave scheme and CO2 concentration
+#   - co2 = nothing:    no greenhouse gases (SW default, OBLW does not use CO2)
+#   - co2 = 560:        constant concentration in ppm
+#   - co2 = t -> ...:   concentration as a function of the model time (e.g. a ramp)
+function build_model(model_type, spectral_grid, lw_scheme; co2 = nothing)
+
+    # Greenhouse gases of the model (ABR reads vars.prognostic.greenhouse_gases.co2, set every step from it)
+    greenhouse_gases = isnothing(co2) ? (;) : (; co2 = CO2(spectral_grid, co2))
+
+    return model_type(spectral_grid; radiation = Radiation(spectral_grid; longwave = lw_scheme), greenhouse_gases)
+end
+
+
+
 # Force the implicit operators to be rebuilt from the current state
 #   (reinitialize! checks if implicit.Δt = current Δt, without setting implicit.Δt = 0 
 #   rebuilding implicit operators would be skipped and therefore defined wrong)
@@ -123,11 +137,52 @@ end
 
 
 
+# Copy a stored state into the variables of a simulation, also from the SpeedyWeather 0.22 layout
+#   - same layout: SpeedyWeather's own copy!
+#   - 0.22 state in a 0.23 model: the prognostic land/ocean fields changed shape
+#       soil temperature/moisture (n,2) -> (n,2,1), snow depth (n) -> (n,1): same values, reshaped
+#       sea surface temperature, sea ice (n,2) -> (n,1): the time level dimension is gone, the current level (1) is kept
+#     everything else is copied by SpeedyWeather's own routine
+function copy_state!(dest, src)
+
+    # Same layout: the normal copy
+    try
+        copy!(dest, src)
+        return dest
+    catch err
+        err isa Union{BoundsError, DimensionMismatch} || rethrow()
+    end
+
+    # All groups except the prognostic land/ocean fields with SpeedyWeather's own routine
+    for group in propertynames(dest)
+        group in (:scratch, :prognostic) && continue
+        SpeedyWeather.copy_variables!(getfield(dest, group), getfield(src, group))
+    end
+    for key in keys(dest.prognostic)
+        key in (:land, :ocean) && continue
+        haskey(src.prognostic, key) && SpeedyWeather._copy_entry!(getfield(dest.prognostic, key), getfield(src.prognostic, key))
+    end
+
+    # Prognostic land/ocean fields with the shape conversion
+    for domain in (:land, :ocean)
+        new_fields, old_fields = getfield(dest.prognostic, domain), getfield(src.prognostic, domain)
+        for key in keys(new_fields)
+            haskey(old_fields, key) || continue
+            new_field, old_values = getfield(new_fields, key), Array(getfield(old_fields, key))
+            values = length(old_values) == length(new_field) ? old_values : old_values[:, 1]     # drop the old time levels
+            copyto!(new_field, reshape(values, size(new_field)))
+        end
+    end
+
+    return dest
+end
+
+
 # Restart a simulation from a stored state and propagate it n_steps
 function restart_from!(sim, vars0, n_steps)
     
-    # Copy variables from reference variables vars0
-    copy!(sim.variables, vars0)
+    # Copy variables from reference variables vars0 (also from the SpeedyWeather 0.22 layout, see copy_state!)
+    copy_state!(sim.variables, vars0)
 
     # Rebuild semi-implicit operators from the current state (otherwise the old reference state is used)
     force_reinitialize!(sim) 

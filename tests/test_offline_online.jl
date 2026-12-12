@@ -60,7 +60,7 @@
         end
         sim = new_sim(em)
         load_state!(sim)
-        em = sim.model.longwave_radiation                       # the initialized emulator (flux_to_dT set)
+        em = sim.model.radiation.longwave                       # the initialized emulator (flux_to_dT set)
 
         # Offline: the training set of state j, as setup_target builds it
         consts = (; center = em.zscore.center, flux_to_dT = NL.flux_to_dT_fac(sim.model))
@@ -130,10 +130,10 @@
 
         # Online simulations carry exactly the stored parameters, with initialized flux factors
         sims = NL.setup_simulations(SG, (; model = PrimitiveWetModel, target = oblw()), em_loaded)
-        lw   = sims.emulator.model.longwave_radiation
+        lw   = sims.emulator.model.radiation.longwave
         @test flat(lw.ps) == flat(em_train.ps)
         @test lw.flux_to_dT == NL.flux_to_dT_fac(sims.emulator.model)
-        @test sims.target.model.longwave_radiation isa OneBandLongwave
+        @test sims.target.model.radiation.longwave isa OneBandLongwave
     end
 
 
@@ -143,16 +143,16 @@
 
         sim = new_sim(test_emulator(:mlp, :planck))
         load_state!(sim)
-        em_old = sim.model.longwave_radiation
+        em_old = sim.model.radiation.longwave
         out_old = sim_outputs(sim)
 
         # New parameters, swapped in with @set as training_online does
         p, re  = Optimisers.destructure(em_old.ps)
         em_new = NL.update_ps(em_old, re(p .+ 0.1f0 .* randn(Xoshiro(4), Float32, length(p))))
-        sim_new = @set sim.model.longwave_radiation = em_new
+        sim_new = @set sim.model.radiation.longwave = em_new
 
         # The new simulation uses the new parameters, the old one still the old ones
-        @test flat(sim_new.model.longwave_radiation.ps) == flat(em_new.ps)
+        @test flat(sim_new.model.radiation.longwave.ps) == flat(em_new.ps)
         @test sim_outputs(sim_new).olw != out_old.olw
         @test sim_outputs(sim).olw == out_old.olw
         @test flat(em_old.ps) == p

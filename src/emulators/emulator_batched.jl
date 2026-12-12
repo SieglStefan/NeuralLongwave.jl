@@ -109,3 +109,17 @@ end
 
 # Info of the wrapped emulator (rollout info files), marked as batched
 info_scheme(b::BatchedLW) = (; info_scheme(b.emulator)..., batched = true)
+
+
+# SpeedyWeather >= 0.23 bundles shortwave + longwave into one Radiation component, which forwards only the COLUMN
+# hooks. Its global hook falls back to SW's no-op, so the BatchedLW forward pass would never run.
+# Forward the global hooks of both streams for a Radiation that holds a BatchedLW (only our type, no piracy).
+function SpeedyWeather.parameterization!(
+    vars::SpeedyWeather.Variables,
+    radiation::SpeedyWeather.Radiation{<:Any, <:BatchedLW},
+    model::SpeedyWeather.AbstractModel,
+)
+    SpeedyWeather.parameterization!(vars, radiation.shortwave, model)
+    SpeedyWeather.parameterization!(vars, radiation.longwave, model)
+    return nothing
+end

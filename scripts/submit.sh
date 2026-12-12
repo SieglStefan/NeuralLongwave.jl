@@ -7,8 +7,8 @@
 #SBATCH --mem=64G
 #SBATCH --time=24:00:00
 #
-# One array task of one stage of a series, submitted by scripts/launch.sh (which exports STAGE,
-# GROUP and SERIES; the array index becomes UNIT).
+# One array task of one stage of a setup or experiment file, submitted by scripts/launch.sh (which exports
+# GROUP, SERIES and STAGE; the array index is the task).
 
 
 
@@ -20,8 +20,9 @@ module purge
 module load julia/1.10.10
 export OPENBLAS_NUM_THREADS=${SLURM_CPUS_PER_TASK:-1}
 export JULIA_NUM_THREADS=1
+export JULIA_NUM_PRECOMPILE_TASKS=2         # parallel precompilation of many jobs deadlocked once (10-24)
 
-export UNIT="${SLURM_ARRAY_TASK_ID:-0}"
+TASK="${SLURM_ARRAY_TASK_ID:-0}"
 
-echo "Host $(hostname) | Stage ${STAGE} | Group ${GROUP} | Series ${SERIES} | Unit ${UNIT}"
-julia --project=. scripts/run.jl
+echo "Host $(hostname) | ${GROUP} / ${SERIES} | stage ${STAGE} | task ${TASK}"
+julia --project=. scripts/run.jl "$GROUP" "$SERIES" "$STAGE" "$TASK"

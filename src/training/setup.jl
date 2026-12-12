@@ -165,15 +165,15 @@ end
 function setup_simulations(spectral_grid, tc, emulator)
 
     # Create template model and simulation for later copying
-    model_template  = tc.model(spectral_grid; longwave_radiation = tc.target)
+    model_template  = build_model(tc.model, spectral_grid, tc.target)
     sim_template    = spinup_leapfrog!(initialize!(model_template))
 
     # Create target simulation as training target
-    model_target    = tc.model(spectral_grid; longwave_radiation = tc.target)
+    model_target    = build_model(tc.model, spectral_grid, tc.target)
     sim_target      = spinup_leapfrog!(initialize!(model_target))
 
     # Create training simulation (to be trained emulator)
-    model_emulator     = tc.model(spectral_grid; longwave_radiation = emulator)
+    model_emulator     = build_model(tc.model, spectral_grid, emulator)
     sim_emulator       = spinup_leapfrog!(initialize!(model_emulator))
 
     return (; template = sim_template, target = sim_target, emulator = sim_emulator,)
@@ -208,7 +208,7 @@ end
 
 
 # Restart state of start k of n_starts: spread evenly over the list of restarts
-#   - the caller passes a shuffled k, so the order of the start states is random
+#   - the caller passes k = 1:n_starts in order, so the assignment is deterministic (odd k: emulator driven)
 #   - a season-major list [(1,1), (2,1), (1,2), ...] alternates the runs and spreads the seasons over the year
 function pick_restart_state(restart_scheme, restart_unit, k, n_starts, restarts)
 

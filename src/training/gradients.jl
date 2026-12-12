@@ -53,7 +53,7 @@ function compute_gradients(tc::TrainConfigOnline, sims, vars0, n_seg)
 
     # Test mode: return zero gradients, without Enzyme ever being reached
     if !tc.do_autodiff
-        return make_zero(sims.emulator.model.longwave_radiation.ps)
+        return make_zero(sims.emulator.model.radiation.longwave.ps)
     end
 
     # Run Enzyme in its own task with a 512 MiB call stack:
@@ -61,6 +61,16 @@ function compute_gradients(tc::TrainConfigOnline, sims, vars0, n_seg)
     #   - the task also hides the Enzyme call from the compiler, so do_autodiff = false never compiles it
     return fetch(schedule(Task(() -> autodiff_gradients(tc, sims, vars0, n_seg), 1 << 29)))
 end
+
+
+# SW >= 0.23 keeps a progress meter (with a lock) in model.feedback: Enzyme's make_zero cannot zero the lock
+# (ConcurrencyViolationError). Feedback carries nothing differentiable -> declare it inactive, make_zero then
+# leaves it untouched (the shadow model shares it)
+Enzyme.EnzymeRules.inactive_type(::Type{<:SpeedyWeather.Feedback}) = true
+
+# Same lock for Checkpointing >= 0.13, which snapshots the loop closure (incl. the model) with checkpoint_copy!:
+# the progress meter is not state, so it is not copied
+Checkpointing.checkpoint_copy!(dst::SpeedyWeather.Feedback, src::SpeedyWeather.Feedback) = dst
 
 
 # Gradient computation over a n_steps trajectory using Enzyme
@@ -91,7 +101,7 @@ function autodiff_gradients(tc, sims, vars0, n_seg)
     )
 
     # Extract parameter gradients from bmodel_ad
-    grads = bmodel_ad.longwave_radiation.ps
+    grads = bmodel_ad.radiation.longwave.ps
 
     return grads
 end

@@ -26,6 +26,7 @@ function generate_raw_data(;
     spectral_grid,  # spectral grid
     model_type,     # used model (e.g. PrimitiveWetModel)
     lw_scheme,      # used LW parameterization scheme (e.g. OneBandLongwave)
+    co2,            # CO2 concentration in ppm (nothing = no greenhouse gases, see build_model)
     
     t_spinup,       # spinup time in Days (e.g. Days(10))
     start_date,     # starting date of the simulation (start = :default only)
@@ -47,7 +48,7 @@ function generate_raw_data(;
 
 
     # Define model and initialize simulation
-    sim = initialize!(model_type(spectral_grid; longwave_radiation = lw_scheme))
+    sim = initialize!(build_model(model_type, spectral_grid, lw_scheme; co2))
 
 
     if start === :default
@@ -122,6 +123,7 @@ function generate_raw_data(;
         store["spectral_grid"] = spectral_grid
         store["model_type"]    = model_type
         store["lw_scheme"]     = lw_scheme
+        store["co2"]           = isnothing(co2) ? nothing : Float32(co2)
 
         # Store other useful metadata (arguments)
         store["sample_hours"]  = sample_hours
@@ -164,7 +166,8 @@ struct RawData{S}
 
     spectral_grid::SpeedyWeather.SpectralGrid
     model_type::Type{<:SpeedyWeather.AbstractModel}
-    lw_scheme::SpeedyWeather.AbstractLongwave
+    lw_scheme::Any                      # any longwave scheme (e.g. ABR is a NumericalRadiation type, no SW AbstractLongwave)
+    co2::Union{Nothing, Float32}
 
     sample_hours::Float32
     phase_shift::Int
@@ -199,6 +202,7 @@ function with_raw_data(fn, dir::String, traj::Integer)
             store["spectral_grid"],
             store["model_type"],
             store["lw_scheme"],
+            haskey(store, "co2") ? store["co2"] : nothing,     # raw data before 10-25 has no CO2 (= nothing)
             store["sample_hours"],
             store["phase_shift"],
             store["sim_days"],

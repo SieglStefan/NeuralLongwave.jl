@@ -80,13 +80,13 @@ function create_column_io(raw_dir, trajs)
 
     # Rebuild simulation
     sim = with_raw_data(raw_dir, first(trajs)) do d
-        initialize!(d.model_type(d.spectral_grid; longwave_radiation = d.lw_scheme))
+        initialize!(build_model(d.model_type, d.spectral_grid, d.lw_scheme; d.co2))      # the CO2 of every state is copied in with it
     end
 
     # Shortcut variables
     vars = sim.variables
     model = sim.model
-    lw = model.longwave_radiation
+    lw = model.radiation.longwave
 
     # Grid dimensions
     npoints, nlayers = size(vars.grid.temperature)
@@ -123,7 +123,7 @@ function create_column_io(raw_dir, trajs)
             for j in 0:d.n_states-1
 
                 # Load the stored state sample into the simulation
-                copy!(vars, d[j])
+                copy_state!(vars, d[j])
 
 
                 # Store inputs and outputs
@@ -174,7 +174,7 @@ end
 function fill_targets!(dT, ij, vars, model)
 
     # Shortcut variables
-    lw = model.longwave_radiation
+    lw = model.radiation.longwave
     dTdt = SpeedyWeather.get_tendency_step(vars.tendencies.grid.temperature, model.time_stepping, lw)
 
     # Reset this columns temperature tendencies

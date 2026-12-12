@@ -24,7 +24,7 @@
 
     vars, model = sim.variables, sim.model
     TS      = model.time_stepping
-    target  = model.longwave_radiation
+    target  = model.radiation.longwave
     em      = ZeroLW()                                  # any AbstractEmulatorLW, for dispatch only
     npoints = SG.npoints
     n       = NLAYERS
@@ -39,7 +39,7 @@
         @test size(vars.grid.humidity)    == (npoints, n, 2)
 
         # Soil temperature: dimension 2 is the SOIL LAYER, not a step (read as [ij, 1], memory: sw-step-dimension-api)
-        @test size(vars.prognostic.land.soil_temperature) == (npoints, 2)
+        @test size(vars.prognostic.land.soil_temperature) == (npoints, 2, 1)   # SW 0.23: (point, soil layer, step)
 
         # SST level read by a parameterization is one value per column
         @test length(SpeedyWeather.get_prognostic_step(vars.prognostic.ocean.sea_surface_temperature, TS, target)) == npoints
@@ -174,8 +174,8 @@
         # initialize!(model) must call initialize!(emulator, model), else FluxOutput tendencies are silently zero
         for emulator in (:const, :mlp)
             sim_em = new_sim(test_emulator(emulator, :flux))
-            @test sim_em.model.longwave_radiation.flux_to_dT == NL.flux_to_dT_fac(sim_em.model)
-            @test all(sim_em.model.longwave_radiation.flux_to_dT .> 0)
+            @test sim_em.model.radiation.longwave.flux_to_dT == NL.flux_to_dT_fac(sim_em.model)
+            @test all(sim_em.model.radiation.longwave.flux_to_dT .> 0)
         end
     end
 

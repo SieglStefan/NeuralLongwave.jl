@@ -17,7 +17,7 @@
 @testset "units" begin
 
     # Model for the vertical coordinates, gravity and heat capacity (no simulation needed)
-    model = PrimitiveWetModel(SG; longwave_radiation = oblw())
+    model = PrimitiveWetModel(SG; radiation = Radiation(SG; longwave = oblw()))
     fac   = NL.flux_to_dT_fac(model)
     n     = NLAYERS
 

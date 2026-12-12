@@ -88,11 +88,10 @@
             @test bitequal(state_fields(sim.variables)[name], ref[name])
         end
 
-        # SST is leapfrogged (npoints, 2): rolled back one level like the atmosphere, NOT reset to climatology
+        # SST has no leapfrog levels on SW 0.23 (npoints, 1): untouched by the perturbation, NOT reset to climatology
         sst = state_fields(sim.variables).sst
-        @test bitequal(sst[:, 1], ref.sst[:, 1])
-        @test bitequal(sst[:, 2], ref.sst[:, 1])
-        @test maxabs(sst, ref.sst) < 0.5
+        @test size(sst) == size(ref.sst)
+        @test bitequal(sst, ref.sst)
         @test sim.variables.prognostic.clock.time == s.prognostic.clock.time
         @test sim.variables.prognostic.scale[] == radius
     end
